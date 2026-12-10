@@ -193,6 +193,8 @@ class UserPasswordResource extends BaseRestResource
             throw new BadRequestException('Both old and new password are required to change the password.');
         }
 
+        User::validatePassword($new);
+
         if (null === $user) {
             // bad session
             throw new NotFoundException("The user for the current session was not found in the system.");
@@ -345,6 +347,8 @@ class UserPasswordResource extends BaseRestResource
             throw new BadRequestException("Missing new password for reset.");
         }
 
+        User::validatePassword($newPassword);
+
         // Strict validation: reject empty, 'y', null, or codes with unprintable characters
         if (empty($code) || 'y' == $code || is_null($code)) {
             throw new BadRequestException("Invalid confirmation code.");
@@ -363,10 +367,12 @@ class UserPasswordResource extends BaseRestResource
         }
 
         /** @var User $user */
-        // Use BINARY comparison to prevent character truncation attacks in MySQL
-        $user = User::whereEmail($email)
-            ->whereRaw('BINARY confirm_code = ?', [$code])
-            ->first();
+        // Compare the code in PHP, not SQL: BINARY is MySQL-only (SQL Server rejects it), and
+        // default collations elsewhere are case-insensitive. hash_equals is exact and constant-time.
+        $user = User::whereEmail($email)->first();
+        if (null !== $user && !hash_equals((string)$user->confirm_code, $code)) {
+            $user = null;
+        }
 
         if (null === $user) {
             // bad code
@@ -418,6 +424,8 @@ class UserPasswordResource extends BaseRestResource
         if (empty($newPassword)) {
             throw new BadRequestException("Missing new password for reset.");
         }
+
+        User::validatePassword($newPassword);
 
         if (empty($answer)) {
             throw new BadRequestException("Missing security answer.");
