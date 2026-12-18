@@ -251,6 +251,12 @@ class BaseSystemResource extends BaseRestResource
         $modelClass = static::$model;
         $pk = $modelClass::getPrimaryKeyStatic();
         $criteria = $this->getSelectionCriteria();
+        // Payload options may replace the filter given in the query; the filter in
+        // effect after that must be a non-empty string.
+        $filter = $this->request->getParameter(ApiOptions::FILTER);
+        if (!is_string($filter) || ('' === trim($filter))) {
+            throw new BadRequestException('No filter or records given for the request.');
+        }
         $criteria['select'] = [$pk];
         // the filter alone defines the affected set; never cap or window it
         unset($criteria['limit'], $criteria['offset']);
