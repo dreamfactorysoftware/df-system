@@ -4,10 +4,12 @@ namespace DreamFactory\Core\System\Resources;
 
 use DreamFactory\Core\Enums\Verbs;
 use DreamFactory\Core\Exceptions\BadRequestException;
+use DreamFactory\Core\Exceptions\InternalServerErrorException;
 use DreamFactory\Core\Exceptions\UnauthorizedException;
 use DreamFactory\Core\Exceptions\NotFoundException;
 use DreamFactory\Core\Resources\BaseRestResource;
 use DreamFactory\Core\Utility\JWTUtilities;
+use DreamFactory\Core\Utility\LoginAttemptLimiter;
 use DreamFactory\Core\Utility\Session;
 
 class UserProfileResource extends BaseRestResource
@@ -105,12 +107,15 @@ class UserProfileResource extends BaseRestResource
                 throw new BadRequestException('Current Password required to change email');
             }
 
-            try {
-                //validate password
-                $isValid = \Hash::check($provided, $user->password);
-            } catch (\Exception $ex) {
-                throw new InternalServerErrorException("Error validating current password.\n{$ex->getMessage()}");
-            }
+            //validate password, within the login attempt limits of the account
+            $provided = LoginAttemptLimiter::credential($provided, 'current_password');
+            $isValid = LoginAttemptLimiter::attempt($email, function () use ($provided, $user) {
+                try {
+                    return \Hash::check($provided, $user->password);
+                } catch (\Exception $ex) {
+                    throw new InternalServerErrorException("Error validating current password.\n{$ex->getMessage()}");
+                }
+            }, null, LoginAttemptLimiter::userScopes());
 
             if (!$isValid) {
                 throw new BadRequestException("The password supplied does not match.");

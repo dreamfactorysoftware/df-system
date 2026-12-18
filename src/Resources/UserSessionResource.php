@@ -11,6 +11,7 @@ use DreamFactory\Core\Models\App;
 use DreamFactory\Core\OAuth\Services\BaseOAuthService;
 use DreamFactory\Core\Resources\BaseRestResource;
 use DreamFactory\Core\Utility\JWTUtilities;
+use DreamFactory\Core\Utility\LoginAttemptLimiter;
 use DreamFactory\Core\Utility\Session;
 use ServiceManager;
 
@@ -83,11 +84,18 @@ class UserSessionResource extends BaseRestResource
                 }
 
                 $credentials = [
-                    'username' => $this->getPayloadData('username'),
-                    'password' => $this->getPayloadData('password')
+                    'username' => LoginAttemptLimiter::credential($this->getPayloadData('username'), 'username'),
+                    'password' => LoginAttemptLimiter::credential($this->getPayloadData('password'), 'password')
                 ];
+                $remember = $this->getPayloadData('remember_me');
 
-                return $service->handleLogin($credentials, $this->getPayloadData('remember_me'));
+                // Directory logins are counted per service and user name, within the login attempt limits.
+                return LoginAttemptLimiter::attempt(
+                    [$service->getName(), $credentials['username']],
+                    function () use ($service, $credentials, $remember) {
+                        return $service->handleLogin($credentials, $remember);
+                    }
+                );
             case ServiceTypeGroups::OAUTH:
                 $oauthCallback = $this->request->getParameterAsBool('oauth_callback');
 
