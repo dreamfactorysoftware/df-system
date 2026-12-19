@@ -167,6 +167,11 @@ class StatisticsResourceTest extends \DreamFactory\Core\Testing\TestCase
 
         $nodes = $this->content($this->stats('/nodes'))[static::$wrapper];
         $this->assertCount(1, $nodes);
+        // the flush filled the node's environment facts (classes only)
+        $this->assertIsArray($nodes[0]['env']);
+        $this->assertSame('unspecified', $nodes[0]['env']['declared']);
+        $this->assertSame(['declared' => 'unspecified', 'alias' => ''], $s['environments']['this_node']);
+        $this->assertSame([], $s['environments']['warnings']);
     }
 
     /**

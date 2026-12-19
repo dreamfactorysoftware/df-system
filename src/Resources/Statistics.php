@@ -325,8 +325,11 @@ class Statistics extends BaseRestResource
                 'get' => [
                     'summary'     => 'Retrieve a summary of request statistics.',
                     'description' => 'Requests, calls, failed and internal calls for today, the last 7 days and ' .
-                        'the month to date (UTC days), with the integrity status and the previous month\'s ' .
-                        'attestation line. ' . $access,
+                        'the month to date (UTC days), with the integrity status, the previous month\'s ' .
+                        'attestation line and the declared environment of each node seen in the last 24 hours ' .
+                        '(environments: this node\'s DF_STATS_ENVIRONMENT, the combined value, the nodes and ' .
+                        'warnings such as nodes that disagree or a restored, moved or copied system database). ' .
+                        $access,
                     'operationId' => 'get' . $capitalized . 'Statistics',
                     'responses'   => $ok('Summary'),
                 ],
@@ -372,7 +375,8 @@ class Statistics extends BaseRestResource
                 'get' => [
                     'summary'     => 'Retrieve the inventory snapshot and day facts of one day.',
                     'description' => 'The inventory recorded at the start of the day and the facts computed when ' .
-                        'the day was closed. ' . $access,
+                        'the day was closed (including the environment classes of the day\'s nodes, entries per ' .
+                        'keyed node id, request classes and capacity). ' . $access,
                     'operationId' => 'get' . $capitalized . 'StatisticsSnapshot',
                     'parameters'  => [$day('day', 'Day (YYYY-MM-DD). Default: today.')],
                     'responses'   => $ok('Inventory and day facts.') +
@@ -411,7 +415,9 @@ class Statistics extends BaseRestResource
             $path . '/nodes'     => [
                 'get' => [
                     'summary'     => 'Retrieve the nodes that recorded requests.',
-                    'description' => 'One row per node (local host names included). ' . $access,
+                    'description' => 'One row per node (local host names included), with its environment facts ' .
+                        '(env: the declared environment and classes of its settings; null until the node has ' .
+                        'computed them). ' . $access,
                     'operationId' => 'get' . $capitalized . 'StatisticsNodes',
                     'responses'   => $ok('Nodes.'),
                 ],
