@@ -24,6 +24,7 @@ use DreamFactory\Core\System\Resources\Service;
 use DreamFactory\Core\System\Resources\ServiceType;
 use DreamFactory\Core\System\Resources\ServerSetting;
 use DreamFactory\Core\System\Resources\Session;
+use DreamFactory\Core\System\Resources\Statistics;
 
 class SystemResourceManager
 {
@@ -183,6 +184,17 @@ class SystemResourceManager
                 'read_only'   => true,
             ],
         ];
+        // needs the request statistics classes of df-core
+        if (class_exists(\DreamFactory\Core\Statistics\Statistics::class)) {
+            $types[] = [
+                'name'        => 'statistics',
+                'label'       => 'Statistics',
+                'description' => 'Request statistics and inventory for administrators and licence reports.',
+                'class_name'  => Statistics::class,
+                'singleton'   => true,
+                'read_only'   => true,
+            ];
+        }
         foreach ($types as $type) {
             $this->addType(new SystemResourceType($type));
         }
