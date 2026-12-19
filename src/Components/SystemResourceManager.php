@@ -184,8 +184,8 @@ class SystemResourceManager
                 'read_only'   => true,
             ],
         ];
-        // needs the request statistics classes of df-core
-        if (class_exists(\DreamFactory\Core\Statistics\Statistics::class)) {
+        // needs the request statistics classes of df-core, with every method and constant the resource uses
+        if (Statistics::supported()) {
             $types[] = [
                 'name'        => 'statistics',
                 'label'       => 'Statistics',

@@ -39,6 +39,32 @@ class Statistics extends BaseRestResource
 
     const ENDPOINTS = ['daily', 'hourly', 'snapshot', 'report', 'integrity', 'nodes'];
 
+    /**
+     * True when df-core provides everything this resource uses (an older or newer df-core may not: the resource is
+     * then not offered).
+     */
+    public static function supported(): bool
+    {
+        try {
+            foreach ([Stats::class => ['refresh', 'summary', 'daily', 'hourly', 'snapshot', 'report', 'integrity',
+                                       'nodes'],
+                      StatSql::class => ['ready', 'purge'], StatConfig::class => ['enabled']] as $class => $methods) {
+                if (!class_exists($class)) {
+                    return false;
+                }
+                foreach ($methods as $m) {
+                    if (!method_exists($class, $m)) {
+                        return false;
+                    }
+                }
+            }
+
+            return defined(Stats::class . '::VIEWS') && defined(Stats::class . '::GROUP_BY');
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     protected static function getResourceIdentifier()
     {
         return 'name';
@@ -226,9 +252,18 @@ class Statistics extends BaseRestResource
             StatSql::purge();
         }
         if (!$ready) {
-            throw new ServiceUnavailableException(
-                'Request statistics are not available yet. Run "php artisan migrate" to create their tables.');
+            throw new ServiceUnavailableException('Request statistics are not available yet: their tables are ' .
+                'missing or the database cannot be reached. Run "php artisan df:stats install" to create the tables; ' .
+                '"php artisan df:stats status" shows the details.');
         }
+    }
+
+    /** A list constant of the df-core statistics facade, or [] when this df-core does not have it. */
+    protected static function listOf(string $name): array
+    {
+        $c = Stats::class . '::' . $name;
+
+        return defined($c) && is_array(constant($c)) ? constant($c) : [];
     }
 
     protected static function wrapper(): string
@@ -256,7 +291,17 @@ class Statistics extends BaseRestResource
         return sprintf('%04d-%02d-%02d', intdiv($day, 10000), intdiv($day, 100) % 100, $day % 100);
     }
 
+    /** API docs of this resource; empty when they cannot be built (the other system docs are not affected). */
     protected function getApiDocPaths()
+    {
+        try {
+            return $this->apiDocPaths();
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    protected function apiDocPaths(): array
     {
         $capitalized = camelize($this->getServiceName());
         $path = '/' . strtolower($this->name);
@@ -300,7 +345,7 @@ class Statistics extends BaseRestResource
                             'name'        => 'view',
                             'in'          => 'query',
                             'description' => 'What to count.',
-                            'schema'      => ['type' => 'string', 'enum' => Stats::VIEWS, 'default' => 'requests'],
+                            'schema'      => ['type' => 'string', 'enum' => static::listOf('VIEWS'), 'default' => 'requests'],
                         ],
                         [
                             'name'        => 'group_by',
@@ -308,7 +353,7 @@ class Statistics extends BaseRestResource
                             'description' => 'Comma-separated dimensions to group by.',
                             'style'       => 'form',
                             'explode'     => false,
-                            'schema'      => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => Stats::GROUP_BY]],
+                            'schema'      => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => static::listOf('GROUP_BY')]],
                         ],
                     ],
                     'responses'   => $ok('Rows of the view per day, with the period in meta.'),

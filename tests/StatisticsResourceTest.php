@@ -309,6 +309,44 @@ class StatisticsResourceTest extends \DreamFactory\Core\Testing\TestCase
         $this->assertFalse($i['checkin']['enabled']);
     }
 
+    public function testOfferedOnlyWithEverythingItUsesFromDfCore()
+    {
+        $this->assertTrue(\DreamFactory\Core\System\Resources\Statistics::supported());
+    }
+
+    public function testDocsThatCannotBeBuiltLeaveTheOtherSystemDocs()
+    {
+        $broken = new class extends \DreamFactory\Core\System\Resources\Statistics {
+            public function __construct()
+            {
+            }
+
+            protected function apiDocPaths(): array
+            {
+                throw new \Error('docs cannot be built');
+            }
+
+            public function docs()
+            {
+                return $this->getApiDocPaths();
+            }
+        };
+        $this->assertSame([], $broken->docs());
+    }
+
+    public function testMissingTablesNameTheInstallCommandAndInstallRestoresThem()
+    {
+        $c = Sql::connection();
+        $c->getSchemaBuilder()->drop('stat_state');
+        Sql::purge();
+        $rs = $this->stats();
+        $this->assertSame(503, $rs->getStatusCode());
+        $this->assertStringContainsString('php artisan df:stats install', json_encode($rs->getContent()));
+        $this->assertSame(0, Artisan::call('df:stats', ['action' => 'install']), Artisan::output());
+        $this->resetStatistics();
+        $this->assertSame(200, $this->stats()->getStatusCode());
+    }
+
     public function testOpenApiDocumentsEveryPath()
     {
         $doc = $this->service->getApiDoc(true);
