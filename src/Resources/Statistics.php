@@ -19,7 +19,7 @@ use DreamFactory\Core\Statistics\Statistics as Stats;
  * GET system/statistics/hourly           hourly totals of one day
  * GET system/statistics/snapshot         the inventory document and the day facts of one day
  * GET system/statistics/report           the report document of closed days (same as df:stats export)
- * GET system/statistics/integrity        verification result, journal and report submission state
+ * GET system/statistics/integrity        verification result, journal and the state of the daily licence report
  * GET system/statistics/nodes            the nodes that recorded requests
  *
  * Admin accounts only. A restricted admin also needs `statistics/*` on the system service in its role. A role grant
@@ -407,7 +407,8 @@ class Statistics extends BaseRestResource
                 'get' => [
                     'summary'     => 'Retrieve the integrity status of request statistics.',
                     'description' => 'Verification of the daily records against their chain and journal, the ' .
-                        'journal status, the report submission state and the attestation lines. ' . $access,
+                        'journal status, the state of the daily licence report sent to DreamFactory (last day sent, ' .
+                        'last failure, next attempt) and the attestation lines. ' . $access,
                     'operationId' => 'get' . $capitalized . 'StatisticsIntegrity',
                     'responses'   => $ok('Integrity status.'),
                 ],
