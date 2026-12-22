@@ -12,6 +12,7 @@ use DreamFactory\Core\Exceptions\ServiceUnavailableException;
 use DreamFactory\Core\Models\EmailTemplate;
 use DreamFactory\Core\Models\User;
 use DreamFactory\Core\Resources\BaseRestResource;
+use DreamFactory\Core\Utility\LoginAttemptLimiter;
 use DreamFactory\Core\Utility\Session;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -31,6 +32,11 @@ class UserPasswordResource extends BaseRestResource
      * Cooldown, in seconds, applied once the failed-attempt limit is reached.
      */
     const SECURITY_ANSWER_DECAY_SECONDS = 900;
+
+    /**
+     * Login attempt limit scope of password reset answers, so wrong answers do not count for the logins.
+     */
+    const RESET_ANSWER_SCOPE = 'reset-answer';
 
     /**
      * @param array $settings
@@ -140,7 +146,7 @@ class UserPasswordResource extends BaseRestResource
     protected static function changePasswordBySecurityAnswerWithUsername($username, $answer, $newPassword, $login)
     {
         return static::changePasswordBySecurityAnswer(
-            static::getEmailByUsername($username),
+            static::getEmailByUsername(LoginAttemptLimiter::credential($username, 'username')),
             $answer,
             $newPassword,
             $login
@@ -200,12 +206,15 @@ class UserPasswordResource extends BaseRestResource
             throw new NotFoundException("The user for the current session was not found in the system.");
         }
 
-        try {
-            // validate password
-            $isValid = \Hash::check($old, $user->password);
-        } catch (\Exception $ex) {
-            throw new InternalServerErrorException("Error validating old password.\n{$ex->getMessage()}");
-        }
+        // validate password, within the login attempt limits of the account
+        $old = LoginAttemptLimiter::credential($old, 'old_password');
+        $isValid = LoginAttemptLimiter::attempt($user->email, function () use ($old, $user) {
+            try {
+                return \Hash::check($old, $user->password);
+            } catch (\Exception $ex) {
+                throw new InternalServerErrorException("Error validating old password.\n{$ex->getMessage()}");
+            }
+        }, null, LoginAttemptLimiter::userScopes());
 
         if (!$isValid) {
             throw new BadRequestException("The password supplied does not match.");
@@ -417,6 +426,9 @@ class UserPasswordResource extends BaseRestResource
      */
     protected static function changePasswordBySecurityAnswer($email, $answer, $newPassword, $login = true)
     {
+        $email = LoginAttemptLimiter::credential($email, 'email');
+        $answer = LoginAttemptLimiter::credential($answer, 'answer');
+
         if (empty($email)) {
             throw new BadRequestException("Missing required email for password reset confirmation.");
         }
@@ -431,22 +443,36 @@ class UserPasswordResource extends BaseRestResource
             throw new BadRequestException("Missing security answer.");
         }
 
-        $throttleKey = static::securityAnswerThrottleKey($email);
+        $throttleKey = null;
+        $user = null;
 
-        // Refuse further attempts once the failed-attempt limit is reached.
-        if (RateLimiter::tooManyAttempts($throttleKey, static::SECURITY_ANSWER_MAX_ATTEMPTS)) {
-            $seconds = RateLimiter::availableIn($throttleKey);
-            throw new BadRequestException(
-                "Too many failed attempts. Please try again in {$seconds} seconds."
-            );
-        }
+        // Wrong answers count against the login attempt limits, per client address and per account in a scope
+        // of their own, so they do not refuse the logins of the account.
+        $matches = LoginAttemptLimiter::attempt(
+            $email,
+            function () use ($email, $answer, &$throttleKey, &$user) {
+                $throttleKey = static::securityAnswerThrottleKey($email);
 
-        /** @var User $user */
-        $user = User::whereEmail($email)->first();
+                // Refuse further attempts once the failed-attempt limit is reached.
+                if (RateLimiter::tooManyAttempts($throttleKey, static::SECURITY_ANSWER_MAX_ATTEMPTS)) {
+                    $seconds = RateLimiter::availableIn($throttleKey);
+                    throw new BadRequestException(
+                        "Too many failed attempts. Please try again in {$seconds} seconds."
+                    );
+                }
+
+                /** @var User $user */
+                $user = User::whereEmail($email)->first();
+
+                return null !== $user && static::securityAnswerMatches($user, $answer);
+            },
+            null,
+            [static::RESET_ANSWER_SCOPE]
+        );
 
         // Use a single generic message for an unknown account or a wrong
         // answer so the endpoint does not reveal which emails are registered.
-        if (null === $user || !static::securityAnswerMatches($user, $answer)) {
+        if (!$matches) {
             RateLimiter::hit($throttleKey, static::SECURITY_ANSWER_DECAY_SECONDS);
             throw new BadRequestException("The answer supplied does not match.");
         }
@@ -473,9 +499,9 @@ class UserPasswordResource extends BaseRestResource
     }
 
     /**
-     * Build the rate-limiter key for security-answer attempts.
-     * Keyed on the target account and the client IP so a single account or
-     * client cannot brute-force answers across many requests.
+     * Build the rate-limiter key for password-reset answer attempts.
+     * Keyed on the target account, compared the way the system database
+     * compares names, and the client address of the login attempt limits.
      *
      * @param string $email
      *
@@ -483,9 +509,9 @@ class UserPasswordResource extends BaseRestResource
      */
     protected static function securityAnswerThrottleKey($email)
     {
-        $ip = request() ? request()->ip() : 'unknown';
+        $network = LoginAttemptLimiter::clientNetwork(LoginAttemptLimiter::clientIp());
 
-        return 'pwreset-security-answer:' . sha1(strtolower((string)$email) . '|' . $ip);
+        return 'pwreset-security-answer:' . sha1(LoginAttemptLimiter::normalizeAccount($email) . '|' . $network);
     }
 
     /**
@@ -518,6 +544,9 @@ class UserPasswordResource extends BaseRestResource
     protected static function userLogin($email, $password)
     {
         try {
+            // The password was just set by this request, so earlier failed attempts
+            // for this account from this client no longer apply.
+            LoginAttemptLimiter::clear($email);
             $credentials = ['email' => $email, 'password' => $password];
             Session::authenticate($credentials);
         } catch (\Exception $ex) {
