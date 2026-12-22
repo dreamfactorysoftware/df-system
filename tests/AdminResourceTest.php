@@ -5,10 +5,24 @@ use DreamFactory\Core\Enums\Verbs;
 use DreamFactory\Core\Models\User;
 use DreamFactory\Core\Utility\Session;
 use Illuminate\Support\Arr;
+use Tymon\JWTAuth\Facades\JWTAuth;
 
 class AdminResourceTest extends \DreamFactory\Core\System\Testing\UserResourceTestCase
 {
     const RESOURCE = 'admin';
+
+    /**
+     * Session records of a token, found by its token id (jti).
+     */
+    protected function tokenRecords($token)
+    {
+        if (empty($token)) {
+            return [];
+        }
+        $jti = JWTAuth::manager()->getJWTProvider()->decode($token)['jti'] ?? null;
+
+        return DB::table('token_record')->where('jti', $jti)->get()->all();
+    }
 
     protected function adminCheck($records)
     {
@@ -84,7 +98,7 @@ class AdminResourceTest extends \DreamFactory\Core\System\Testing\UserResourceTe
         $rs = $this->makeRequest(Verbs::POST, static::RESOURCE . '/session', [], $payload);
         $content = $rs->getContent();
         $token = $content['session_token'];
-        $tokenMap = DB::table('token_map')->where('token', $token)->get()->all();
+        $tokenMap = $this->tokenRecords($token);
 
         $this->assertEquals($user['first_name'], $content['first_name']);
         $this->assertTrue(!empty($token));
@@ -107,13 +121,13 @@ class AdminResourceTest extends \DreamFactory\Core\System\Testing\UserResourceTe
         $rs = $this->makeRequest(Verbs::POST, static::RESOURCE . '/session', [], $payload);
         $content = $rs->getContent();
         $token = $content['session_token'];
-        $tokenMap = DB::table('token_map')->where('token', $token)->get()->all();
+        $tokenMap = $this->tokenRecords($token);
         $this->assertTrue(!empty($token));
         $this->assertTrue(!empty($tokenMap));
 
         $rs = $this->makeRequest(Verbs::DELETE, static::RESOURCE . '/session', ['session_token' => $token]);
         $content = $rs->getContent();
-        $tokenMap = DB::table('token_map')->where('token', $token)->get()->all();
+        $tokenMap = $this->tokenRecords($token);
         $this->assertTrue($content['success']);
         $this->assertTrue(empty($tokenMap));
 
@@ -166,7 +180,7 @@ class AdminResourceTest extends \DreamFactory\Core\System\Testing\UserResourceTe
         );
         $content = $rs->getContent();
         $token = $content['session_token'];
-        $tokenMap = DB::table('token_map')->where('token', $token)->get()->all();
+        $tokenMap = $this->tokenRecords($token);
         $this->assertTrue(!empty($token));
         $this->assertTrue(!empty($tokenMap));
     }
@@ -200,7 +214,7 @@ class AdminResourceTest extends \DreamFactory\Core\System\Testing\UserResourceTe
                 ['email' => $user['email'], 'password' => 'ResetPass1234!@#']);
         $content = $rs->getContent();
         $token = $content['session_token'];
-        $tokenMap = DB::table('token_map')->where('token', $token)->get()->all();
+        $tokenMap = $this->tokenRecords($token);
         $this->assertTrue(!empty($token));
         $this->assertTrue(!empty($tokenMap));
     }
@@ -237,7 +251,7 @@ class AdminResourceTest extends \DreamFactory\Core\System\Testing\UserResourceTe
             ['email' => $user['email'], 'password' => 'ResetPass1234!@#']);
         $content = $rs->getContent();
         $token = $content['session_token'];
-        $tokenMap = DB::table('token_map')->where('token', $token)->get()->all();
+        $tokenMap = $this->tokenRecords($token);
         $this->assertTrue(!empty($token));
         $this->assertTrue(!empty($tokenMap));
     }
