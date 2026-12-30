@@ -9,7 +9,15 @@ use DreamFactory\Core\Models\App as AppModel;
 use DreamFactory\Core\Models\Config as SystemConfig;
 use DreamFactory\Core\Models\Service as ServiceModel;
 use DreamFactory\Core\Models\UserAppRole;
+use DreamFactory\Core\System\Commands\ResetPassword;
+use DreamFactory\Core\System\Components\Drivers;
+use DreamFactory\Core\System\Components\KeyLinks;
+use DreamFactory\Core\System\Components\Post;
+use DreamFactory\Core\System\Components\RuleFeatures;
+use DreamFactory\Core\System\Components\SetupChecks;
+use DreamFactory\Core\Utility\AccessStatusCodes;
 use DreamFactory\Core\Utility\Environment as EnvUtilities;
+use DreamFactory\Core\Utility\FilterValues;
 use DreamFactory\Core\Utility\Session as SessionUtilities;
 use ServiceManager;
 
@@ -23,7 +31,7 @@ class Environment extends BaseSystemResource
         $result = [];
 
         // Required when no authentication is provided
-        $result['authentication'] = static::getLoginApi(); // auth options
+        $result['authentication'] = static::getLoginApi() + ['password_reset' => static::passwordReset()]; // auth options
         $result['apps'] = (array)static::getApps(); // app options
 
         // authenticated in some way or default app role, show the following
@@ -76,6 +84,7 @@ class Environment extends BaseSystemResource
 
             if (SessionUtilities::isSysAdmin()) {
                 // administrator-only information
+                $result['server']['outgoing'] = Drivers::outgoing();
                 $dbDriver = \Config::get('database.default');
                 $result['platform']['db_driver'] = $dbDriver;
                 if ($dbDriver === 'sqlite') {
@@ -101,9 +110,41 @@ class Environment extends BaseSystemResource
                 unset($result['php']['environment']);
                 unset($result['php']['php_variables']);
             }
+
+            // Restricted administrators read these as well: the admin interface goes by them for both.
+            if (boolval(session('user.is_sys_admin'))) {
+                if (class_exists(AccessStatusCodes::class)) {
+                    $result['platform']['access_status_codes'] = AccessStatusCodes::active();
+                }
+                $result['platform']['key_links'] = KeyLinks::enabled();
+                $result['platform']['sample_file'] = true;
+                $result['platform']['caller_filters'] = class_exists(FilterValues::class);
+                $result['platform']['rules'] = RuleFeatures::all();
+            }
         }
 
         return $result;
+    }
+
+    /**
+     * What helps with a forgotten password on this server. It never depends on an account, so nobody learns from it
+     * who has one.
+     *
+     * @return array{by_mail: array{administrators: bool, users: bool}, installation: string, command: string,
+     *         command_for: string}
+     */
+    protected static function passwordReset(): array
+    {
+        // without the name of the container: this is read before signing in
+        $command = 'php artisan df:reset-password';
+
+        return [
+            'by_mail'      => Post::forPasswords(),
+            'installation' => SetupChecks::place(),
+            'command'      => SetupChecks::place() === SetupChecks::DOCKER
+                ? 'docker exec -it ' . SetupChecks::CONTAINER . " $command" : $command,
+            'command_for'  => ResetPassword::forAdministrators() ? 'all' : 'users',
+        ];
     }
 
     protected static function getApps()
@@ -352,12 +393,57 @@ class Environment extends BaseSystemResource
                             'host'      => ['type' => 'string'],
                             'license'   => ['type' => 'string'],
                             'install_type' => ['type' => 'string'],
+                            'access_status_codes' => [
+                                'type'        => 'string',
+                                'enum'        => ['classic', 'standard'],
+                                'description' => 'Status codes for refused calls. For administrators.',
+                            ],
+                            'key_links' => [
+                                'type'        => 'boolean',
+                                'description' => 'Links that show an API key once can be made and opened. For administrators.',
+                            ],
+                            'sample_file' => [
+                                'type'        => 'boolean',
+                                'description' => 'DELETE system/service/{id} takes sample_file=true: the file of the sample database is deleted as well, and sample_file in the answer says so. For administrators.',
+                            ],
+                            'caller_filters' => [
+                                'type'        => 'boolean',
+                                'description' => 'A record filter of a role can use a value of whoever calls, such as {user.email}. For administrators.',
+                            ],
+                            'rules' => [
+                                'type'        => 'object',
+                                'description' => 'What this server can do about rules. false: not there, or not set up. For administrators.',
+                                'properties'  => [
+                                    'sheet'          => ['type' => 'boolean', 'description' => 'system/rule_sheet'],
+                                    'contacts'       => ['type' => 'boolean', 'description' => 'system/contact'],
+                                    'draft'          => ['type' => 'boolean', 'description' => 'system/rule_draft'],
+                                    'tries'          => ['type' => 'boolean', 'description' => 'system/rule_try. Whether the server reaches itself is told in the state of a run.'],
+                                    'daily_tries'    => ['type' => 'string', 'description' => 'When the rules are tried every day: a time such as 06:00, or off.'],
+                                    'replace_key'    => ['type' => 'boolean', 'description' => 'system/key_replace'],
+                                    'receiver_page'  => ['type' => 'boolean', 'description' => 'A link for a key can show what the key is for.'],
+                                    'link_names'     => ['type' => 'boolean', 'description' => 'A link for a key can keep for whom it is (for_whom).'],
+                                    'draft_notes'    => ['type' => 'boolean', 'description' => 'system/rule_draft/live: what was said about a draft stays when it is live.'],
+                                    'charged_rows'   => ['type' => 'boolean', 'description' => 'system/charged_rows'],
+                                    'config_compare' => ['type' => 'boolean', 'description' => 'system/config_compare'],
+                                    'mail'           => [
+                                        'type'        => 'string',
+                                        'enum'        => ['ready', 'not_set_up', 'no_address'],
+                                        'description' => 'Whether links can be sent by mail. no_address: nobody entered the address of this server.',
+                                    ],
+                                ],
+                            ],
                         ],
                     ],
                     'authentication' => [
                         'type'        => 'object',
                         'description' => 'Authentication options for this server.',
                         'properties'  => [
+                            'password_reset'            => [
+                                'type'        => 'object',
+                                'description' => 'What helps with a forgotten password here: whether an e-mail with a code can be sent ' .
+                                    '(by_mail: administrators, users), and the command to run on the server (installation, command, ' .
+                                    'command_for: all or users). The same for every account.',
+                            ],
                             'admin'                     => [
                                 'type'        => 'object',
                                 'description' => 'Admin Authentication.',

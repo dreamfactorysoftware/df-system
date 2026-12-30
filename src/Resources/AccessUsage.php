@@ -59,7 +59,8 @@ class AccessUsage extends BaseSystemResource
                     'description' =>
                         'Reports when each app (API key), role or user was last used or denied, with ' .
                         'never_used, stale, disabled_but_attempted and role_unreferenced flags. ' .
-                        'API keys are never returned.',
+                        'For apps, link is the latest link made with key_link: its state (open until somebody ' .
+                        'opened it), made_at, expires_at and opened_at, or null. API keys are never returned.',
                     'operationId' => 'get' . $capitalized . 'AccessUsage',
                     'parameters'  => [
                         [

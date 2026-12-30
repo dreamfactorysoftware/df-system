@@ -9,7 +9,7 @@ use DreamFactory\Core\System\Models\ServerSetting as Settings;
 use DreamFactory\Core\Utility\Session;
 
 /**
- * View and edit of allow-listed runtime server settings (log level).
+ * View and edit of allow-listed runtime server settings (log level, status codes for refused calls, links for keys, daily tries).
  * Admin accounts only. A restricted admin also needs `server_setting/*` on the system service in its
  * role (the Config tab grants it). A role grant alone, for a non-admin user or an API key, is refused.
  */
@@ -33,7 +33,7 @@ class ServerSetting extends BaseRestResource
 
     protected function settingName()
     {
-        if (!isset(Settings::ALLOWED[$this->resource])) {
+        if (!Settings::has((string)$this->resource)) {
             throw new NotFoundException("Server setting '{$this->resource}' not found.");
         }
 
@@ -95,7 +95,12 @@ class ServerSetting extends BaseRestResource
     {
         $capitalized = camelize($this->getServiceName());
         $path = '/' . strtolower($this->name);
-        $param = [['name' => 'name', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string']]];
+        $param = [[
+            'name'     => 'name',
+            'in'       => 'path',
+            'required' => true,
+            'schema'   => ['type' => 'string', 'enum' => Settings::names()],
+        ]];
 
         return [
             $path             => [

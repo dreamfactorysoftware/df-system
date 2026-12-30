@@ -10,6 +10,7 @@ use DreamFactory\Core\Exceptions\BadRequestException;
 use DreamFactory\Core\Exceptions\NotFoundException;
 use DreamFactory\Core\Models\BaseSystemModel;
 use DreamFactory\Core\Resources\BaseRestResource;
+use DreamFactory\Core\System\Components\ChangeLog;
 use DreamFactory\Core\Utility\ResponseFactory;
 use DreamFactory\Core\Utility\ResourcesWrapper;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -227,7 +228,7 @@ class BaseSystemResource extends BaseRestResource
                         throw new BadRequestException('No filter or records given for delete request.');
                     }
 
-                    return $modelClass::truncate($options);
+                    return ChangeLog::removing($modelClass::query(), fn() => $modelClass::truncate($options));
                 }
             }
         }

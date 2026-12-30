@@ -69,6 +69,23 @@ class AccessUsageRecorder
     }
 
     /**
+     * The calls in agent_activity_ledger that were let in. A newer df-agents also writes down the ones that were
+     * turned down, some of them with another status than 401 or 403; those have the outcome "refused".
+     *
+     * @return \Illuminate\Database\Query\Builder
+     */
+    public static function callsLetIn()
+    {
+        $calls = DB::table(static::LEDGER_TABLE)->whereNotIn('status_code', [401, 403]);
+        if (Schema::hasColumn(static::LEDGER_TABLE, 'outcome')) {
+            // rows from before that column have no outcome
+            $calls->where(fn($q) => $q->whereNull('outcome')->orWhere('outcome', '<>', 'refused'));
+        }
+
+        return $calls;
+    }
+
+    /**
      * Seed last_used_at / first_seen_at from df-agents' agent_activity_ledger,
      * which records every data-plane request on Silver+ installs. Safe to re-run:
      * it only ever moves last_used_at later and first_seen_at earlier.
@@ -83,7 +100,7 @@ class AccessUsageRecorder
 
         $changed = 0;
         foreach ([static::SUBJECT_APP => 'app_id', static::SUBJECT_ROLE => 'role_id', static::SUBJECT_USER => 'user_id'] as $type => $column) {
-            $history = DB::table(static::LEDGER_TABLE)
+            $history = static::callsLetIn()
                 ->whereNotNull($column)
                 ->groupBy($column)
                 ->select($column . ' as subject_id')

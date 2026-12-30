@@ -5,14 +5,19 @@ namespace DreamFactory\Core\System\Resources;
 use DreamFactory\Core\Components\Registrar;
 use DreamFactory\Core\Contracts\ServiceResponseInterface;
 use DreamFactory\Core\Contracts\EmailServiceInterface;
+use DreamFactory\Core\Enums\Verbs;
 use DreamFactory\Core\Exceptions\BadRequestException;
+use DreamFactory\Core\Exceptions\ForbiddenException;
 use DreamFactory\Core\Exceptions\InternalServerErrorException;
 use DreamFactory\Core\Exceptions\NotFoundException;
+use DreamFactory\Core\Models\AdminUser;
 use DreamFactory\Core\Models\EmailTemplate;
 use DreamFactory\Core\Models\NonAdminUser;
 use DreamFactory\Core\Models\User;
+use DreamFactory\Core\System\Components\PersonReach;
 use DreamFactory\Core\Utility\ResourcesWrapper;
 use DreamFactory\Core\Utility\ResponseFactory;
+use DreamFactory\Core\Utility\Session;
 use Illuminate\Support\Arr;
 use Log;
 use ServiceManager;
@@ -23,6 +28,73 @@ class BaseUserResource extends BaseSystemResource
      * @var string DreamFactory\Core\Models\User Model Class name.
      */
     protected static $model = User::class;
+
+    /** GET user/{id}/reach and admin/{id}/reach: what the person can call, and when they last signed in. */
+    const REACH = 'reach';
+
+    /**
+     * {@inheritdoc}
+     */
+    protected function handleGET()
+    {
+        if (!empty($this->resource) && static::REACH === strtolower((string)Arr::get($this->resourceArray, 1))) {
+            return $this->reach();
+        }
+
+        return parent::handleGET();
+    }
+
+    /**
+     * It tells about roles and keys, too: for administrators, and for a restricted one only when the role allows to
+     * read these.
+     *
+     * @throws ForbiddenException|NotFoundException
+     */
+    protected function reach(): array
+    {
+        if (!Session::isSysAdmin() && !boolval(session('user.is_sys_admin'))) {
+            throw new ForbiddenException('What a person can read is limited to administrators.');
+        }
+        foreach (['role', 'app'] as $resource) {
+            Session::checkServicePermission(Verbs::GET, $this->getServiceName(), $resource, Session::getRequestor());
+        }
+        // user/{id} is not for administrators, and admin/{id} only for them.
+        $user = !ctype_digit((string)$this->resource) ? null : static::$model::where('is_sys_admin', is_a(static::$model, AdminUser::class, true))->find($this->resource);
+        if (empty($user)) {
+            throw new NotFoundException("Record with identifier '{$this->resource}' not found.");
+        }
+
+        return PersonReach::of($user);
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    protected function getApiDocPaths()
+    {
+        $name = strtolower($this->name);
+
+        return parent::getApiDocPaths() + [
+            "/$name/{id}/" . static::REACH => [
+                'get' => [
+                    'summary'     => 'What a person can call.',
+                    'description' =>
+                        'The keys the person has a role for, what each role allows (`roles`), when the person last signed in ' .
+                        '(`last_sign_in`, null: never), and the keys they made. For administrators.',
+                    'operationId' => 'get' . camelize($this->getServiceName()) . camelize($name) . 'Reach',
+                    'parameters'  => [
+                        ['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
+                    ],
+                    'responses'   => [
+                        '200' => [
+                            'description' => 'Keys, roles and what they allow',
+                            'content'     => ['application/json' => ['schema' => ['type' => 'object']]],
+                        ],
+                    ],
+                ],
+            ],
+        ];
+    }
 
     /**
      * {@inheritdoc}

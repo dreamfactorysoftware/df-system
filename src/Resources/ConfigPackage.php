@@ -7,6 +7,7 @@ use DreamFactory\Core\Models\Role;
 use DreamFactory\Core\Models\RoleServiceAccess;
 use DreamFactory\Core\Models\Service;
 use DreamFactory\Core\Exceptions\BadRequestException;
+use DreamFactory\Core\System\Components\ChangeLog;
 use DreamFactory\Core\Utility\ResponseFactory;
 
 class ConfigPackage extends BaseSystemResource
@@ -137,6 +138,7 @@ class ConfigPackage extends BaseSystemResource
 
             $created = empty($model);
             $model = $model ?: new Service();
+            ChangeLog::savingService($model);
             $model->fill([
                 'name'        => $name,
                 'label'       => array_get($service, 'label', $name),
@@ -175,7 +177,8 @@ class ConfigPackage extends BaseSystemResource
             $model->save();
 
             if ($overwrite) {
-                RoleServiceAccess::whereRoleId($model->id)->delete();
+                $rows = RoleServiceAccess::whereRoleId($model->id);
+                ChangeLog::removing($rows, fn() => $rows->delete());
             }
             $this->importRoleAccess($model, (array)array_get($role, 'service_access', []), $result);
             $result[$created ? 'created' : 'updated']['roles']++;
