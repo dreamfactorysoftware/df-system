@@ -311,7 +311,7 @@ class StatisticsResourceTest extends \DreamFactory\Core\Testing\TestCase
         foreach (['env_id', 'verify', 'journal', 'checkin', 'attestation'] as $key) {
             $this->assertArrayHasKey($key, $i);
         }
-        // the daily licence report is always sent, to DreamFactory
+        // the licence report is always sent, to DreamFactory
         $this->assertTrue($i['checkin']['enabled']);
         $this->assertSame(\DreamFactory\Core\Statistics\Checkin::URL, $i['checkin']['url']);
         $this->assertArrayHasKey('next_attempt', $i['checkin']);
