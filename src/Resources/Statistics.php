@@ -411,7 +411,8 @@ class Statistics extends BaseRestResource
                         'journal status, the state of the licence report sent to DreamFactory after each day closes ' .
                         '(checkin: last day sent, last failure, next attempt), the state of the interim report with ' .
                         'the running totals of the open days (interim: interval, last sent, next attempt, last ' .
-                        'failure) and the attestation lines. ' . $access,
+                        'failure, and why runs started by requests left it to the scheduled run) and the ' .
+                        'attestation lines. ' . $access,
                     'operationId' => 'get' . $capitalized . 'StatisticsIntegrity',
                     'responses'   => $ok('Integrity status.'),
                 ],
