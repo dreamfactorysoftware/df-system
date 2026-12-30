@@ -2,7 +2,9 @@
 
 namespace DreamFactory\Core\System\Services;
 
+use DreamFactory\Core\Contracts\ServiceRequestInterface;
 use DreamFactory\Core\Services\BaseRestService;
+use DreamFactory\Core\System\Components\ChangeLog;
 use SystemResourceManager;
 
 class System extends BaseRestService
@@ -46,6 +48,23 @@ class System extends BaseRestService
             } else {
                 $this->{$key} = $value;
             }
+        }
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function handleRequest(ServiceRequestInterface $request, $resource = null)
+    {
+        $writes = ChangeLog::started(
+            $request->getMethod(),
+            $resource,
+            $request->getParameter(ChangeLog::NOTE)
+        );
+        try {
+            return parent::handleRequest($request, $resource);
+        } finally {
+            ChangeLog::finished($writes);
         }
     }
 

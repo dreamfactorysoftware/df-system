@@ -5,7 +5,9 @@ namespace DreamFactory\Core\System\Resources;
 use DreamFactory\Core\Contracts\ServiceTypeInterface;
 use DreamFactory\Core\Enums\ApiOptions;
 use DreamFactory\Core\Exceptions\NotFoundException;
+use DreamFactory\Core\System\Components\Drivers;
 use DreamFactory\Core\Utility\ResourcesWrapper;
+use DreamFactory\Core\Utility\Session;
 use ServiceManager;
 
 class ServiceType extends ReadOnlySystemResource
@@ -32,7 +34,7 @@ class ServiceType extends ReadOnlySystemResource
                 throw new NotFoundException("Service type '{$this->resource}' not found.");
             }
 
-            return $type->toArray();
+            return $this->withDriver($type->toArray(), true);
         }
 
         $resources = [];
@@ -40,7 +42,7 @@ class ServiceType extends ReadOnlySystemResource
         $types = ServiceManager::getServiceTypes($group);
         /** @type ServiceTypeInterface $type */
         foreach ($types as $type) {
-            $resources[] = $type->toArray();
+            $resources[] = $this->withDriver($type->toArray(), false);
         }
 
         $asList = $this->request->getParameterAsBool(ApiOptions::AS_LIST);
@@ -50,9 +52,34 @@ class ServiceType extends ReadOnlySystemResource
         return ResourcesWrapper::cleanResources($resources, $asList, $idField, $fields);
     }
 
+    /**
+     * Adds what the kind needs of PHP; one kind alone also says how to install what is missing, to administrators
+     * without restrictions.
+     */
+    protected function withDriver(array $type, bool $one): array
+    {
+        $driver = Drivers::of((string)$type['name']);
+        if ($driver === null) {
+            return $type;
+        }
+
+        return $type + ['driver' => $driver + ($one && !$driver['loaded'] && Session::isSysAdmin()
+            ? ['fix' => Drivers::fix($driver['needs'])] : [])];
+    }
+
     protected function getApiDocSchemas()
     {
         $wrapper = ResourcesWrapper::getWrapper();
+        $type = \DreamFactory\Core\Services\ServiceType::getSchema();
+        $type['properties']['driver'] = [
+            'type'        => 'object',
+            'description' => 'Extension of PHP this kind cannot connect without. Not there for kinds that need none.',
+            'properties'  => [
+                'loaded' => ['type' => 'boolean'],
+                'needs'  => ['type' => 'string', 'description' => 'Name of the extension, such as oci8.'],
+                'fix'    => ['type' => 'object', 'description' => 'Commands that install it. With one type, for administrators without restrictions.'],
+            ],
+        ];
 
         return [
             'ServiceTypesResponse' => [
@@ -67,7 +94,7 @@ class ServiceType extends ReadOnlySystemResource
                     ],
                 ],
             ],
-            'ServiceTypeResponse'  => \DreamFactory\Core\Services\ServiceType::getSchema(),
+            'ServiceTypeResponse'  => $type,
         ];
     }
 }

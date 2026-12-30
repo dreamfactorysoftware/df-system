@@ -2,6 +2,7 @@
 namespace DreamFactory\Core\System\Resources;
 
 use DreamFactory\Core\Exceptions\UnauthorizedException;
+use DreamFactory\Core\Utility\AccessStatusCodes;
 use DreamFactory\Core\Utility\Session;
 
 class Profile extends UserProfileResource
@@ -10,7 +11,8 @@ class Profile extends UserProfileResource
     protected function handleGET()
     {
         if (!Session::isSysAdmin()) {
-            throw new UnauthorizedException('You are not authorized to perform this action.');
+            $e = new UnauthorizedException('You are not authorized to perform this action.');
+            throw class_exists(AccessStatusCodes::class) ? AccessStatusCodes::refused($e) : $e;
         }
 
         return parent::handleGET();
@@ -20,7 +22,8 @@ class Profile extends UserProfileResource
     protected function handlePOST()
     {
         if (!Session::isSysAdmin()) {
-            throw new UnauthorizedException('You are not authorized to perform this action.');
+            $e = new UnauthorizedException('You are not authorized to perform this action.');
+            throw class_exists(AccessStatusCodes::class) ? AccessStatusCodes::refused($e) : $e;
         }
 
         return parent::handlePOST();

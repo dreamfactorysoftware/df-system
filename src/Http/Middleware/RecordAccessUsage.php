@@ -7,6 +7,7 @@ use DreamFactory\Core\Http\Middleware\AuthCheck;
 use DreamFactory\Core\Models\App;
 use DreamFactory\Core\System\Components\AccessUsageRecorder;
 use DreamFactory\Core\Utility\Session;
+use DreamFactory\Core\Utility\TestMark;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -50,6 +51,10 @@ class RecordAccessUsage
                 AccessUsageRecorder::SUBJECT_ROLE => Session::getRoleId(),
                 AccessUsageRecorder::SUBJECT_USER => Session::getCurrentUserId(),
             ];
+            if (class_exists(TestMark::class) && TestMark::isTest($request)) {
+                // Tried in the admin interface: no app used the key, but the administrator was there.
+                unset($subjects[AccessUsageRecorder::SUBJECT_APP], $subjects[AccessUsageRecorder::SUBJECT_ROLE]);
+            }
             if (!array_filter($subjects)) {
                 return;
             }

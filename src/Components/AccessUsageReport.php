@@ -54,13 +54,14 @@ class AccessUsageReport
         $ledgerAvailable = Schema::hasTable(AccessUsageRecorder::LEDGER_TABLE);
         $ledger = $ledgerAvailable ? static::ledgerStats($subject, $now->copy()->subDays(30)) : [];
         $referenced = (AccessUsageRecorder::SUBJECT_ROLE === $subject) ? static::referencedRoleIds() : [];
+        $links = (AccessUsageRecorder::SUBJECT_APP === $subject && KeyLinks::available()) ? KeyLinks::latest() : null;
 
         $rows = [];
         foreach (static::subjects($subject) as $entity) {
             $id = (int)$entity->id;
             $use = $usage->get($id);
-            $lastUsed = static::date($use->last_used_at ?? null);
-            $lastDenied = static::date($use->last_denied_at ?? null);
+            $lastUsed = static::since($entity->created_date, $use->last_used_at ?? null);
+            $lastDenied = static::since($entity->created_date, $use->last_denied_at ?? null);
             $isActive = (bool)$entity->is_active;
 
             if (!$includeNeverUsed && null === $lastUsed) {
@@ -74,8 +75,8 @@ class AccessUsageReport
                 'is_active'              => $isActive,
                 'last_used_at'           => $lastUsed,
                 'last_denied_at'         => $lastDenied,
-                'last_service'           => $use->last_service ?? null,
-                'last_status'            => isset($use->last_status) ? (int)$use->last_status : null,
+                'last_service'           => null === $lastUsed ? null : $use->last_service,
+                'last_status'            => null !== $lastUsed && isset($use->last_status) ? (int)$use->last_status : null,
                 'never_used'             => null === $lastUsed,
                 'stale'                  => null !== $lastUsed && Carbon::parse($lastUsed)->lt($cutoff),
                 // An inactive key or role that clients are still sending.
@@ -85,7 +86,12 @@ class AccessUsageReport
                 'is_sys_admin'           => (AccessUsageRecorder::SUBJECT_USER === $subject) ? (bool)$entity->is_sys_admin : null,
                 'requests_30d'           => $ledgerAvailable ? ($ledger[$id]['requests_30d'] ?? 0) : null,
                 'top_services'           => $ledgerAvailable ? ($ledger[$id]['top_services'] ?? []) : null,
-            ];
+            ] + (null === $links ? [] : [
+                // The latest link that shows the key once: whether somebody opened it.
+                'link' => isset($links[$id])
+                    ? array_intersect_key($links[$id], array_flip(['id', 'state', 'made_at', 'expires_at', 'opened_at']))
+                    : null,
+            ]);
         }
 
         return [
@@ -106,17 +112,17 @@ class AccessUsageReport
     {
         switch ($subject) {
             case AccessUsageRecorder::SUBJECT_ROLE:
-                return DB::table('role')->orderBy('name')->get(['id', 'name', 'is_active']);
+                return DB::table('role')->orderBy('name')->get(['id', 'name', 'is_active', 'created_date']);
             case AccessUsageRecorder::SUBJECT_USER:
                 return DB::table('user')->orderBy('email')
-                    ->get(['id', 'email as name', 'is_active', 'last_login_date', 'is_sys_admin']);
+                    ->get(['id', 'email as name', 'is_active', 'last_login_date', 'is_sys_admin', 'created_date']);
             default:
-                return DB::table('app')->orderBy('name')->get(['id', 'name', 'is_active']);
+                return DB::table('app')->orderBy('name')->get(['id', 'name', 'is_active', 'created_date']);
         }
     }
 
     /**
-     * Requests per subject over the window, from agent_activity_ledger.
+     * Requests per subject over the window, from agent_activity_ledger. Calls that were turned down do not count.
      *
      * @return array<int, array{requests_30d: int, top_services: array}>
      */
@@ -128,13 +134,23 @@ class AccessUsageReport
             AccessUsageRecorder::SUBJECT_USER => 'user_id',
         ][$subject];
 
-        $rows = DB::table(AccessUsageRecorder::LEDGER_TABLE)
-            ->where('occurred_at', '>=', $since->format(static::DATE_FORMAT))
-            ->whereNotNull($column)
+        $counted = fn(Carbon $from) => AccessUsageRecorder::callsLetIn()
+            ->where('occurred_at', '>=', $from->format(static::DATE_FORMAT))
             ->groupBy($column, 'service_name')
             ->select($column . ' as subject_id', 'service_name')
-            ->selectRaw('count(*) as requests')
-            ->get();
+            ->selectRaw('count(*) as requests, min(occurred_at) as first_at');
+        $rows = $counted($since)->whereNotNull($column)->get();
+
+        // Some databases give the id of a deleted record to a new one: older calls are of the deleted one.
+        $made = DB::table($subject)->where('created_date', '>', $since->format(static::DATE_FORMAT))->pluck('created_date', 'id');
+        $again = $rows->filter(fn($row) => isset($made[$row->subject_id]) && Carbon::parse($row->first_at)->lt($made[$row->subject_id]))
+            ->pluck('subject_id')->unique();
+        if ($again->isNotEmpty()) {
+            $rows = $rows->whereNotIn('subject_id', $again->all());
+            foreach ($again as $id) {
+                $rows = $rows->concat($counted(Carbon::parse($made[$id]))->where($column, $id)->get());
+            }
+        }
 
         $services = [];
         foreach ($rows as $row) {
@@ -181,6 +197,12 @@ class AccessUsageReport
         }
 
         return $ids;
+    }
+
+    /** A date of the record itself: one from before it was made is of a deleted one that had its id. */
+    protected static function since($made, $value): ?string
+    {
+        return !empty($made) && !empty($value) && Carbon::parse($value)->lt(Carbon::parse($made)) ? null : static::date($value);
     }
 
     protected static function date($value): ?string

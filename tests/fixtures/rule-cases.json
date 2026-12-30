@@ -1,0 +1,443 @@
+{
+  "about": "One role each, and what the sheet says of it. verb_mask: GET 1, POST 2, PUT 4, PATCH 8, DELETE 16. requestor_mask: API 1, script 2. The interface works these out from the rows; the server has to answer the same in rule_sheet.",
+  "services": [
+    {
+      "id": 7,
+      "name": "orders",
+      "kind": "tables",
+      "tables": ["address", "customer", "item", "invoice"]
+    },
+    {
+      "id": 8,
+      "name": "stock",
+      "kind": "tables",
+      "tables": ["part", "shelf"]
+    },
+    {
+      "id": 11,
+      "name": "rates",
+      "kind": "whole",
+      "tables": []
+    }
+  ],
+  "cases": [
+    {
+      "name": "one table, only reading",
+      "rows": [
+        {
+          "service_id": 7,
+          "component": "_table/item/*",
+          "verb_mask": 1,
+          "requestor_mask": 1,
+          "filters": []
+        }
+      ],
+      "apis": {
+        "orders": {
+          "r": 1,
+          "c": 0,
+          "u": 0,
+          "d": 0,
+          "filtered": 0,
+          "other": 0
+        }
+      },
+      "tables": {
+        "orders.item": "r"
+      },
+      "filtered": []
+    },
+    {
+      "name": "the list of a table without its single records",
+      "rows": [
+        {
+          "service_id": 7,
+          "component": "_table/item",
+          "verb_mask": 1,
+          "requestor_mask": 1,
+          "filters": []
+        }
+      ],
+      "apis": {
+        "orders": {
+          "r": 1,
+          "c": 0,
+          "u": 0,
+          "d": 0,
+          "filtered": 0,
+          "other": 0
+        }
+      },
+      "tables": {
+        "orders.item": "r"
+      },
+      "filtered": []
+    },
+    {
+      "name": "every table",
+      "rows": [
+        {
+          "service_id": 7,
+          "component": "_table/*",
+          "verb_mask": 1,
+          "requestor_mask": 1,
+          "filters": []
+        }
+      ],
+      "apis": {
+        "orders": {
+          "r": 4,
+          "c": 0,
+          "u": 0,
+          "d": 0,
+          "filtered": 0,
+          "other": 0
+        }
+      },
+      "tables": {
+        "orders.address": "r",
+        "orders.customer": "r",
+        "orders.item": "r",
+        "orders.invoice": "r"
+      },
+      "filtered": []
+    },
+    {
+      "name": "the whole API, with every verb",
+      "rows": [
+        {
+          "service_id": 8,
+          "component": "*",
+          "verb_mask": 31,
+          "requestor_mask": 1,
+          "filters": []
+        }
+      ],
+      "apis": {
+        "stock": {
+          "r": 2,
+          "c": 2,
+          "u": 2,
+          "d": 2,
+          "filtered": 0,
+          "other": 0
+        }
+      },
+      "tables": {
+        "stock.part": "rcud",
+        "stock.shelf": "rcud"
+      },
+      "filtered": []
+    },
+    {
+      "name": "every table, with lines without verbs for one of them: lines with a star add up",
+      "rows": [
+        {
+          "service_id": 7,
+          "component": "_table/*",
+          "verb_mask": 1,
+          "requestor_mask": 1,
+          "filters": []
+        },
+        {
+          "service_id": 7,
+          "component": "_table/customer",
+          "verb_mask": 0,
+          "requestor_mask": 1,
+          "filters": []
+        },
+        {
+          "service_id": 7,
+          "component": "_table/customer/*",
+          "verb_mask": 0,
+          "requestor_mask": 1,
+          "filters": []
+        }
+      ],
+      "apis": {
+        "orders": {
+          "r": 4,
+          "c": 0,
+          "u": 0,
+          "d": 0,
+          "filtered": 0,
+          "other": 0
+        }
+      },
+      "tables": {
+        "orders.address": "r",
+        "orders.item": "r",
+        "orders.invoice": "r",
+        "orders.customer": "r"
+      },
+      "filtered": []
+    },
+    {
+      "name": "every API",
+      "rows": [
+        {
+          "service_id": null,
+          "component": "*",
+          "verb_mask": 1,
+          "requestor_mask": 1,
+          "filters": []
+        }
+      ],
+      "apis": {
+        "orders": {
+          "r": 4,
+          "c": 0,
+          "u": 0,
+          "d": 0,
+          "filtered": 0,
+          "other": 0
+        },
+        "stock": {
+          "r": 2,
+          "c": 0,
+          "u": 0,
+          "d": 0,
+          "filtered": 0,
+          "other": 0
+        },
+        "rates": {
+          "can": "r"
+        }
+      },
+      "tables": {
+        "orders.address": "r",
+        "orders.customer": "r",
+        "orders.item": "r",
+        "orders.invoice": "r",
+        "stock.part": "r",
+        "stock.shelf": "r"
+      },
+      "filtered": []
+    },
+    {
+      "name": "a line for one API wins over the line for every API",
+      "rows": [
+        {
+          "service_id": null,
+          "component": "*",
+          "verb_mask": 31,
+          "requestor_mask": 1,
+          "filters": []
+        },
+        {
+          "service_id": 8,
+          "component": "*",
+          "verb_mask": 1,
+          "requestor_mask": 1,
+          "filters": []
+        },
+        {
+          "service_id": 7,
+          "component": "*",
+          "verb_mask": 0,
+          "requestor_mask": 1,
+          "filters": []
+        }
+      ],
+      "apis": {
+        "stock": {
+          "r": 2,
+          "c": 0,
+          "u": 0,
+          "d": 0,
+          "filtered": 0,
+          "other": 0
+        },
+        "rates": {
+          "can": "rcud"
+        }
+      },
+      "tables": {
+        "stock.part": "r",
+        "stock.shelf": "r"
+      },
+      "filtered": []
+    },
+    {
+      "name": "conditions on the rows of one table",
+      "rows": [
+        {
+          "service_id": 7,
+          "component": "_table/item/*",
+          "verb_mask": 1,
+          "requestor_mask": 1,
+          "filters": []
+        },
+        {
+          "service_id": 7,
+          "component": "_table/customer/*",
+          "verb_mask": 9,
+          "requestor_mask": 1,
+          "filters": [
+            {
+              "name": "region",
+              "operator": "=",
+              "value": "west"
+            }
+          ]
+        }
+      ],
+      "apis": {
+        "orders": {
+          "r": 2,
+          "c": 0,
+          "u": 1,
+          "d": 0,
+          "filtered": 1,
+          "other": 0
+        }
+      },
+      "tables": {
+        "orders.customer": "ru",
+        "orders.item": "r"
+      },
+      "filtered": ["orders.customer"]
+    },
+    {
+      "name": "PUT and PATCH both change",
+      "rows": [
+        {
+          "service_id": 8,
+          "component": "_table/part/*",
+          "verb_mask": 4,
+          "requestor_mask": 1,
+          "filters": []
+        },
+        {
+          "service_id": 8,
+          "component": "_table/shelf/*",
+          "verb_mask": 8,
+          "requestor_mask": 1,
+          "filters": []
+        }
+      ],
+      "apis": {
+        "stock": {
+          "r": 0,
+          "c": 0,
+          "u": 2,
+          "d": 0,
+          "filtered": 0,
+          "other": 0
+        }
+      },
+      "tables": {
+        "stock.part": "u",
+        "stock.shelf": "u"
+      },
+      "filtered": []
+    },
+    {
+      "name": "a line for scripts opens nothing for a caller",
+      "rows": [
+        {
+          "service_id": 7,
+          "component": "*",
+          "verb_mask": 31,
+          "requestor_mask": 2,
+          "filters": []
+        }
+      ],
+      "apis": {},
+      "tables": {},
+      "filtered": []
+    },
+    {
+      "name": "a procedure beside a table",
+      "rows": [
+        {
+          "service_id": 7,
+          "component": "_table/item/*",
+          "verb_mask": 1,
+          "requestor_mask": 1,
+          "filters": []
+        },
+        {
+          "service_id": 7,
+          "component": "_proc/total/*",
+          "verb_mask": 3,
+          "requestor_mask": 1,
+          "filters": []
+        }
+      ],
+      "apis": {
+        "orders": {
+          "r": 1,
+          "c": 0,
+          "u": 0,
+          "d": 0,
+          "filtered": 0,
+          "other": 1
+        }
+      },
+      "tables": {
+        "orders.item": "r"
+      },
+      "filtered": []
+    },
+    {
+      "name": "names are the same in upper and lower case",
+      "rows": [
+        {
+          "service_id": 7,
+          "component": "_table/ITEM/*",
+          "verb_mask": 1,
+          "requestor_mask": 1,
+          "filters": []
+        }
+      ],
+      "apis": {
+        "orders": {
+          "r": 1,
+          "c": 0,
+          "u": 0,
+          "d": 0,
+          "filtered": 0,
+          "other": 0
+        }
+      },
+      "tables": {
+        "orders.item": "r"
+      },
+      "filtered": []
+    },
+    {
+      "name": "a line without verbs and without a star closes the list, when only the list was open",
+      "rows": [
+        {
+          "service_id": 7,
+          "component": "_table/customer",
+          "verb_mask": 0,
+          "requestor_mask": 1,
+          "filters": []
+        },
+        {
+          "service_id": 7,
+          "component": "_table/item",
+          "verb_mask": 1,
+          "requestor_mask": 1,
+          "filters": []
+        }
+      ],
+      "apis": {
+        "orders": {
+          "r": 1,
+          "c": 0,
+          "u": 0,
+          "d": 0,
+          "filtered": 0,
+          "other": 0
+        }
+      },
+      "tables": {
+        "orders.item": "r"
+      },
+      "filtered": []
+    }
+  ]
+}
