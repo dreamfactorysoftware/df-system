@@ -3,6 +3,7 @@ All notable changes to this project will be documented in this file.
 This project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased]
+- `system/admin/profile` answers administrators with a role, too, when the role has `admin/profile`: they read and change their own profile.
 - `system/rule_draft/apply` accepts `notes`, sentences about the draft, and keeps them, or those of the kept draft it comes from, as long as the change log has the change. `GET system/rule_draft/live` lists them by `change_id`, `role_id` or `app_id`, and `GET system/rule_draft/{id}` has them in `live` for a draft that was made live, also after its day. `platform.rules.draft_notes` says whether the server keeps them. Run the migrations after the update.
 - `system/rule_draft`: a draft can have up to 5,000 lines of access for a role and 5,000 columns (1,000 and 500 before), and making it live is not limited to the time a page may take.
 - `system/rule_draft/apply`: the name of a limit made by a draft ("Partner: 12 calls per minute") follows its number when a later draft changes it. A name somebody chose stays.
