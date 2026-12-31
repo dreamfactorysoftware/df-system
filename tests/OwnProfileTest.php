@@ -6,7 +6,7 @@ use DreamFactory\Core\Utility\Session;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * system/admin/profile and system/admin/password for the administrator who is signed in, with and without a role.
+ * system/admin/profile for the administrator who is signed in, with and without a role.
  */
 class OwnProfileTest extends \DreamFactory\Core\Testing\TestCase
 {
